@@ -1,0 +1,9 @@
+services:
+  h2o:
+    image: ghcr.io/YOUR_USERNAME/h2o:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080/tcp"
+    volumes:
+      - ./h2o.conf:/etc/h2o/h2o.conf:ro
+      - ./site:/var/www/html:ro
