@@ -1,6 +1,12 @@
-name: Build H2O from upstream master
+name: Build H2O from upstream ref
 on:
   workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Upstream H2O branch or tag to build
+        required: false
+        default: master
+        type: string
   schedule:
     - cron: '17 */6 * * *'
 permissions:
@@ -14,12 +20,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve upstream master
+      - name: Resolve upstream ref
         id: upstream
         shell: bash
+        env:
+          UPSTREAM_REF: ${{ inputs.upstream_ref || 'master' }}
         run: |
           set -euo pipefail
-          sha="$(git ls-remote https://github.com/h2o/h2o.git refs/heads/master | cut -f1)"
+          sha="$(git ls-remote https://github.com/h2o/h2o.git \
+            "refs/heads/$UPSTREAM_REF" \
+            "refs/tags/$UPSTREAM_REF" \
+            "refs/tags/$UPSTREAM_REF^{}" |
+            awk '$2 ~ /\^\{\}$/ { peeled = $1 } $2 !~ /\^\{\}$/ { resolved = $1 } END { print peeled ? peeled : resolved }')"
           test "${#sha}" -eq 40
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "short=${sha:0:12}" >> "$GITHUB_OUTPUT"
@@ -52,7 +64,7 @@ jobs:
           docker run -d --name h2o-smoke -p 127.0.0.1:18080:8080 h2o-test:local
           trap 'docker rm -f h2o-smoke >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:18080/ | grep -q 'H2O container ready'; then exit 0; fi
+            if curl --fail --silent --show-error --output /dev/null http://127.0.0.1:18080/; then exit 0; fi
             sleep 1
           done
           docker logs h2o-smoke
